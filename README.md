@@ -6,12 +6,12 @@ Maps inflected forms to base forms, e.g. `strzelców > strzelec`, `biegali > bie
 
 ## Contents
 
-- `pl_wordforms.zip` — 3.6M wordform mappings (12MB compressed, 96MB uncompressed), UTF-8
-- `generate.sh` — script to regenerate from SJP.pl MySpell dictionary
+- `pl_wordforms.zip` — 3,595,799 wordform mappings (11.6 MB compressed, 100.4 MB uncompressed), UTF-8
+- `generate.sh` — creates only a candidate `pl_wordforms.txt` from the current SJP.pl MySpell dictionary
 
 ## Source
 
-Generated from the [SJP.pl](https://sjp.pl/) Polish dictionary (MySpell/Hunspell format) using the original work from [sphinxsearch-wordforms-pl](https://github.com/m4rcinkowski/sphinxsearch-wordforms-pl).
+Historical reference: the [SJP.pl](https://sjp.pl/) Polish dictionary (MySpell/Hunspell format) and the original work from [sphinxsearch-wordforms-pl](https://github.com/m4rcinkowski/sphinxsearch-wordforms-pl).
 
 ## Usage with Manticore Search
 
@@ -21,9 +21,9 @@ CREATE TABLE forum_idx (title text, content text)
   html_strip='1' min_word_len='2' charset_table='non_cjk';
 ```
 
-## Regenerating
+## Generating a candidate file
 
-To regenerate from an updated SJP dictionary:
+`generate.sh` downloads the current, unpinned SJP.pl dictionary and writes only a candidate `pl_wordforms.txt` for review. It uses a longest-prefix heuristic to choose a base form, does not create `pl_wordforms.zip`, and cannot reproduce the published snapshot exactly.
 
 ```bash
 ./generate.sh
