@@ -13,6 +13,50 @@ Generator pobiera aktualny, niezapinowany słownik SJP.pl, wymaga `curl`, `pytho
 
 Po zmianie danych sprawdź kodowanie UTF-8, format `forma > lemat`, liczbę rekordów i kilka reprezentatywnych polskich znaków. Nie commituj rozpakowanego `pl_wordforms.txt`, jeśli nie zmieniono polityki artefaktów projektu.
 
+## Test
+
+Kanoniczna lokalna bramka sprawdza składnię generatora i opublikowany artefakt bez pobierania danych ani zapisywania plików:
+
+```bash
+make check
+```
+
+## Build (brak targetu)
+
+Repozytorium nie ma osobnego kroku build ani workflow. `pl_wordforms.zip` jest publikowanym snapshotem, a `generate.sh` tworzy wyłącznie kandydat `pl_wordforms.txt`. Lokalny preflight artefaktu to:
+
+```bash
+make check
+```
+
+To polecenie nie generuje ani nie podmienia artefaktów.
+
+## Lint
+
+Nie ma osobnego lintera; kontrola składni generatora wykonywana lokalnie:
+
+```bash
+bash -n generate.sh
+```
+
+## Run
+
+Generator nie uruchamia usługi. Odświeżenie danych jest ręczne, pobiera niezapinowany słownik SJP.pl i zapisuje ignorowany kandydat `pl_wordforms.txt`; uruchamiaj je tylko przy celowym review:
+
+```bash
+./generate.sh
+```
+
+## Deploy (manual / no target)
+
+Repozytorium nie ma targetu deploy, automatycznego workflow ani usługi produkcyjnej. Przekazanie snapshotu jest manualne; przed nim wykonaj wyłącznie lokalny, bezskutkowy preflight:
+
+```bash
+make check
+```
+
+Nie wykonuj SSH ani nie udawaj wdrożenia usługi.
+
 ## Wiedza i plany
 
 - Trwałe reguły zapisuj tutaj albo w `README.md`; nie kopiuj historii rozmów.
