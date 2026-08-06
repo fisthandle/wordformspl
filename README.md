@@ -30,3 +30,13 @@ CREATE TABLE forum_idx (title text, content text)
 ```
 
 Requires: `curl`, `python3`, `hunspell-tools` (for `unmunch`).
+
+## Validation
+
+```bash
+make check
+```
+
+Runs the generator syntax check and verifies the published ZIP (format,
+UTF-8, mapping count, and Polish diacritics) without downloading data or
+writing files.
