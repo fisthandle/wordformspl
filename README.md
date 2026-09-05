@@ -40,3 +40,34 @@ make check
 Runs the generator syntax check and verifies the published ZIP (format,
 UTF-8, mapping count, and Polish diacritics) without downloading data or
 writing files.
+
+## Promoting a candidate
+
+1. Generate only when an update is intended. Record the source retrieval date
+   and checksum alongside the change description: the upstream download is
+   unpinned, and this generator cannot reconstruct the old snapshot.
+2. Review the candidate against the published mappings, including removed
+   identity mappings, ambiguous lemmas, diacritics and representative queries
+   used by consumers. The checker validates structure, not linguistic quality.
+3. Package a separate candidate ZIP, with exactly one root member named
+   `pl_wordforms.txt`:
+
+   ```bash
+   test ! -e pl_wordforms.candidate.zip && zip -j pl_wordforms.candidate.zip pl_wordforms.txt
+   python3 tools/check_artifact.py pl_wordforms.candidate.zip
+   ```
+
+   Packaging additionally requires `zip`. This step leaves the published ZIP
+   intact. After review, replace `pl_wordforms.zip` with the accepted candidate,
+   update the count/size in this README from the actual archive, and run
+   `make check`. Do not commit the unpacked candidate.
+4. Deliver the accepted snapshot through each consumer's own update procedure.
+   The table configuration must point to its extracted file; an existing search
+   index needs the consumer's rebuild/reindex procedure to apply new mappings
+   to already indexed documents. Verify representative inflected-word queries
+   and index completeness after that operation. Updating this repository alone
+   does not update any running search service.
+
+Keep the previous published Git revision identifiable for recovery. Reverting
+this ZIP also requires the consumer's corresponding file/index recovery; there
+is no automatic deploy or rollback from this repository.

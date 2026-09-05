@@ -13,49 +13,17 @@ Generator pobiera aktualny, niezapinowany słownik SJP.pl, wymaga `curl`, `pytho
 
 Po zmianie danych sprawdź kodowanie UTF-8, format `forma > lemat`, liczbę rekordów i kilka reprezentatywnych polskich znaków. Nie commituj rozpakowanego `pl_wordforms.txt`, jeśli nie zmieniono polityki artefaktów projektu.
 
-## Test
+## Lokalna kontrola i aktualizacja
 
-Kanoniczna lokalna bramka sprawdza składnię generatora i opublikowany artefakt bez pobierania danych ani zapisywania plików:
+Wymagane do sprawdzenia snapshotu: Bash, Make, unzip i Python 3.
+`make check` sprawdza składnię generatora oraz ZIP (UTF-8, format, liczbę
+rekordów i polskie znaki), bez pobierania źródeł i zapisywania danych.
+Nie dowodzi poprawności językowej lematów.
 
-```bash
-make check
-```
-
-## Build (brak targetu)
-
-Repozytorium nie ma osobnego kroku build ani workflow. `pl_wordforms.zip` jest publikowanym snapshotem, a `generate.sh` tworzy wyłącznie kandydat `pl_wordforms.txt`. Lokalny preflight artefaktu to:
-
-```bash
-make check
-```
-
-To polecenie nie generuje ani nie podmienia artefaktów.
-
-## Lint
-
-Nie ma osobnego lintera; kontrola składni generatora wykonywana lokalnie:
-
-```bash
-bash -n generate.sh
-```
-
-## Run
-
-Generator nie uruchamia usługi. Odświeżenie danych jest ręczne, pobiera niezapinowany słownik SJP.pl i zapisuje ignorowany kandydat `pl_wordforms.txt`; uruchamiaj je tylko przy celowym review:
-
-```bash
-./generate.sh
-```
-
-## Deploy (manual / no target)
-
-Repozytorium nie ma targetu deploy, automatycznego workflow ani usługi produkcyjnej. Przekazanie snapshotu jest manualne; przed nim wykonaj wyłącznie lokalny, bezskutkowy preflight:
-
-```bash
-make check
-```
-
-Nie wykonuj SSH ani nie udawaj wdrożenia usługi.
+Repo nie ma usługi ani osobnego builda/deployu. Pełny cykl kandydat → review →
+ZIP → aktualizacja konsumenta opisuje [README.md](README.md#promoting-a-candidate).
+Generator i publikowany snapshot mają różne kontrakty; nie podmieniaj ZIP
+samym wynikiem `generate.sh` bez review różnic.
 
 ## Wiedza i plany
 
