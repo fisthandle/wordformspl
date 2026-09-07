@@ -30,3 +30,28 @@ samym wynikiem `generate.sh` bez review różnic.
 - Trwałe reguły zapisuj tutaj albo w `README.md`; nie kopiuj historii rozmów.
 - `.codex/napkin.md` twórz dopiero, gdy istnieje konkretna, nieoczywista lekcja do zachowania.
 - Nowy plan w `docs/plans/` musi deklarować status: `draft`, `approved`, `active`, `done` albo `superseded`.
+
+## Test
+
+`make check` waliduje istniejący snapshot bez generowania nowego słownika.
+
+## Lint
+
+```bash
+bash -n generate.sh
+```
+
+To kontrola składni powłoki; format i kodowanie danych sprawdza pełna bramka.
+
+## Build
+
+Nie dotyczy: repozytorium danych nie ma etapu kompilacji aplikacji.
+
+Generowanie kandydata i pakowanie ZIP to osobny proces aktualizacji danych
+opisany w README; nie uruchamiaj go do zwykłej walidacji.
+
+## Deploy
+
+Nie dotyczy: repozytorium danych nie wdraża usługi ani nie aktualizuje konsumentów automatycznie.
+
+Procedurę przekazania zaakceptowanego snapshotu opisuje README.
