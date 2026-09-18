@@ -28,7 +28,7 @@ samym wynikiem `generate.sh` bez review różnic.
 ## Wiedza i plany
 
 - Trwałe reguły zapisuj tutaj albo w `README.md`; nie kopiuj historii rozmów.
-- `.codex/napkin.md` twórz dopiero, gdy istnieje konkretna, nieoczywista lekcja do zachowania.
+- Konkretną, trwałą lekcję utrwal w tym pliku, dokumentacji albo teście.
 - Nowy plan w `docs/plans/` musi deklarować status: `draft`, `approved`, `active`, `done` albo `superseded`.
 
 ## Test
