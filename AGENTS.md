@@ -16,8 +16,10 @@ Po zmianie danych sprawdź kodowanie UTF-8, format `forma > lemat`, liczbę reko
 ## Lokalna kontrola i aktualizacja
 
 Wymagane do sprawdzenia snapshotu: Bash, Make, unzip i Python 3.
-`make check` sprawdza składnię generatora oraz ZIP (UTF-8, format, liczbę
-rekordów i polskie znaki), bez pobierania źródeł i zapisywania danych.
+`make check` sprawdza składnię generatora, testy jednostkowe z `tests/`
+(generator na mockach `curl` i `unmunch`) oraz ZIP (UTF-8, format, liczbę
+rekordów, unikalność form źródłowych i komplet polskich znaków), bez pobierania
+źródeł i zapisywania danych w repozytorium.
 Nie dowodzi poprawności językowej lematów.
 
 Repo nie ma usługi ani osobnego builda/deployu. Pełny cykl kandydat → review →
@@ -34,6 +36,7 @@ samym wynikiem `generate.sh` bez review różnic.
 ## Test
 
 `make check` waliduje istniejący snapshot bez generowania nowego słownika.
+Same testy jednostkowe: `python3 -B -m unittest discover -s tests`.
 
 ## Lint
 

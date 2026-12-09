@@ -37,9 +37,12 @@ Requires: `curl`, `python3`, `hunspell-tools` (for `unmunch`).
 make check
 ```
 
-Runs the generator syntax check and verifies the published ZIP (format,
-UTF-8, mapping count, and Polish diacritics) without downloading data or
-writing files.
+Runs the generator syntax check, the unit tests in `tests/` (the generator
+runs there against mocked `curl` and `unmunch`) and verifies the published ZIP
+(format, UTF-8, mapping count, unique source forms, and all nine Polish
+diacritics) without downloading data or writing into the repository. The
+duplicate check keeps every source form in memory, about 330 MB for the
+current snapshot.
 
 ## Promoting a candidate
 

@@ -1,1 +1,4 @@
 pl_wordforms.txt
+__pycache__/
+*.py[cod]
+pl_wordforms.txt.*.tmp
