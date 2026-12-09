@@ -108,6 +108,21 @@ class CheckArtifactTest(unittest.TestCase):
                 path = self.write_zip([VALID_LINES[0], bad, *VALID_LINES[1:]])
                 self.assert_rejected(path, "invalid mapping at line 2")
 
+    def test_accepts_crlf_line_endings(self) -> None:
+        data = "".join(f"{line}\r\n" for line in VALID_LINES).encode("utf-8")
+        result = self.run_checker(str(self.write_zip_bytes(data)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_stray_carriage_return(self) -> None:
+        rest = "".join(f"{line}\n" for line in VALID_LINES[1:])
+        for ending in ("\r\r\n", "\r\r\r\n"):
+            with self.subTest(ending=ending):
+                data = f"{VALID_LINES[0]}{ending}{rest}".encode("utf-8")
+                self.assert_rejected(self.write_zip_bytes(data), "invalid mapping at line 1")
+        # A lone "\r" is not a line ending, even on a last line without "\n".
+        data = f"{rest}{VALID_LINES[0]}\r".encode("utf-8")
+        self.assert_rejected(self.write_zip_bytes(data), "invalid mapping at line 1001")
+
     def test_accepts_hash_inside_token(self) -> None:
         result = self.run_checker(str(self.write_zip([*VALID_LINES, "c#owy > c#"])))
         self.assertEqual(result.returncode, 0, result.stderr)

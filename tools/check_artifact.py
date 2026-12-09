@@ -40,10 +40,15 @@ def check(archive: Path) -> int:
             with zipped.open(info) as stream:
                 for raw_line in stream:
                     try:
-                        line = raw_line.decode("utf-8").rstrip("\r\n")
+                        line = raw_line.decode("utf-8")
                     except UnicodeDecodeError as exc:
                         print(f"invalid UTF-8 at line {count + 1}: {exc}", file=sys.stderr)
                         return 1
+                    # Strip one line ending only, so a stray "\r" fails the token check.
+                    if line.endswith("\r\n"):
+                        line = line[:-2]
+                    elif line.endswith("\n"):
+                        line = line[:-1]
                     match = LINE_RE.fullmatch(line)
                     if not match:
                         print(f"invalid mapping at line {count + 1}: {line!r}", file=sys.stderr)
