@@ -3,7 +3,7 @@
 # Source: https://sjp.pl/slownik/en/
 # Output: pl_wordforms.txt (Manticore/Sphinx wordforms format)
 
-set -eu
+set -euo pipefail
 
 DICT_URL="https://sjp.pl/slownik/ort/sjp-myspell-pl.zip"
 WORK_DIR=$(mktemp -d)
@@ -12,13 +12,19 @@ cleanup() { rm -rf "$WORK_DIR"; }
 trap cleanup EXIT
 
 echo "Downloading SJP MySpell dictionary..."
-curl -sL -o "$WORK_DIR/sjp.zip" "$DICT_URL"
+curl -fsSL --connect-timeout 15 --max-time 300 -o "$WORK_DIR/sjp.zip" "$DICT_URL"
 
 echo "Extracting..."
-python3 -c "import zipfile; zipfile.ZipFile('$WORK_DIR/sjp.zip').extractall('$WORK_DIR')"
+python3 - "$WORK_DIR/sjp.zip" "$WORK_DIR" << 'PYTHON'
+import sys
+import zipfile
 
-DIC=$(find "$WORK_DIR" -name '*.dic' | head -1)
-AFF=$(find "$WORK_DIR" -name '*.aff' | head -1)
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    archive.extractall(sys.argv[2])
+PYTHON
+
+DIC=$(find "$WORK_DIR" -name '*.dic' -print -quit)
+AFF=$(find "$WORK_DIR" -name '*.aff' -print -quit)
 
 if [[ -z "$DIC" || -z "$AFF" ]]; then
     echo "Error: .dic or .aff not found in archive"
@@ -35,7 +41,9 @@ fi
 
 echo "Building wordforms file..."
 python3 - "$DIC" "$WORK_DIR/expanded.txt" << 'PYTHON'
+import os
 import sys
+from pathlib import Path
 
 # Read base forms from .dic
 bases = set()
@@ -55,7 +63,7 @@ with open(sys.argv[2], encoding='utf-8') as f:
         if word and word not in bases:
             # Find best base: try progressively shorter prefixes
             best = None
-            for length in range(len(word), 1, -1):
+            for length in range(len(word) - 1, 1, -1):
                 prefix = word[:length]
                 if prefix in bases:
                     best = prefix
@@ -63,10 +71,16 @@ with open(sys.argv[2], encoding='utf-8') as f:
             if best and best != word:
                 expanded[word] = best
 
-# Write wordforms
-with open('pl_wordforms.txt', 'w', encoding='utf-8') as out:
-    for form in sorted(expanded):
-        out.write(f"{form} > {expanded[form]}\n")
+# Write wordforms atomically, so a failed run never truncates an existing candidate
+tmp_path = Path(f"pl_wordforms.txt.{os.getpid()}.tmp")
+try:
+    with open(tmp_path, 'x', encoding='utf-8') as out:
+        for form in sorted(expanded):
+            out.write(f"{form} > {expanded[form]}\n")
+    os.replace(tmp_path, 'pl_wordforms.txt')
+except BaseException:
+    tmp_path.unlink(missing_ok=True)
+    raise
 
 print(f"Generated {len(expanded)} wordforms")
 PYTHON
