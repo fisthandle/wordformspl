@@ -3,18 +3,22 @@
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 
-LINE_RE = re.compile(r"^\S+ > \S+$")
-POLISH_LETTERS = set("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ")
+# A token has no whitespace, control characters or ">"; a source form starting
+# with "#" would be read as a comment.
+TOKEN = r"[^\s>\x00-\x1f\x7f]+"
+LINE_RE = re.compile(rf"(?!#)({TOKEN}) > {TOKEN}")
+POLISH_LETTERS = "ąćęłńóśźż"
 
 
-def main(archive_path: str) -> int:
-    archive = Path(archive_path)
+def check(archive: Path) -> int:
     if not archive.is_file():
         print(f"missing archive: {archive}", file=sys.stderr)
         return 1
@@ -30,7 +34,9 @@ def main(archive_path: str) -> int:
                 print("published wordforms file is empty", file=sys.stderr)
                 return 1
             count = 0
-            polish = False
+            missing_polish = set(POLISH_LETTERS)
+            # Encoded keys keep the set of ~3.6M source forms near 330 MB.
+            sources: set[bytes] = set()
             with zipped.open(info) as stream:
                 for raw_line in stream:
                     try:
@@ -38,24 +44,38 @@ def main(archive_path: str) -> int:
                     except UnicodeDecodeError as exc:
                         print(f"invalid UTF-8 at line {count + 1}: {exc}", file=sys.stderr)
                         return 1
-                    if not LINE_RE.fullmatch(line):
+                    match = LINE_RE.fullmatch(line)
+                    if not match:
                         print(f"invalid mapping at line {count + 1}: {line!r}", file=sys.stderr)
                         return 1
-                    polish = polish or bool(POLISH_LETTERS.intersection(line))
+                    source = match[1].encode("utf-8")
+                    if source in sources:
+                        print(f"duplicate source form at line {count + 1}: {line!r}", file=sys.stderr)
+                        return 1
+                    sources.add(source)
+                    if missing_polish:
+                        missing_polish.difference_update(line)
                     count += 1
-    except (OSError, zipfile.BadZipFile, KeyError) as exc:
+    except (OSError, zipfile.BadZipFile, zlib.error, KeyError) as exc:
         print(f"cannot verify {archive}: {exc}", file=sys.stderr)
         return 1
 
     if count < 1000:
         print(f"wordforms artifact unexpectedly small: {count} mappings", file=sys.stderr)
         return 1
-    if not polish:
-        print("wordforms artifact has no Polish diacritics", file=sys.stderr)
+    if missing_polish:
+        letters = "".join(sorted(missing_polish))
+        print(f"wordforms artifact lacks Polish letters: {letters}", file=sys.stderr)
         return 1
     print(f"Wordforms artifact: OK ({count} UTF-8 mappings, source left untouched)")
     return 0
 
 
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", nargs="?", default="pl_wordforms.zip")
+    return check(Path(parser.parse_args().archive))
+
+
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1] if len(sys.argv) == 2 else "pl_wordforms.zip"))
+    raise SystemExit(main())
