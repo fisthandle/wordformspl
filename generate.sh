@@ -43,6 +43,7 @@ echo "Building wordforms file..."
 python3 - "$DIC" "$WORK_DIR/expanded.txt" << 'PYTHON'
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 # Read base forms from .dic
@@ -71,15 +72,20 @@ with open(sys.argv[2], encoding='utf-8') as f:
             if best and best != word:
                 expanded[word] = best
 
-# Write wordforms atomically, so a failed run never truncates an existing candidate
-tmp_path = Path(f"pl_wordforms.txt.{os.getpid()}.tmp")
+# Write wordforms atomically, so a failed run never truncates an existing candidate.
+# mkstemp always creates a new file, so the cleanup below removes only our own.
+fd, tmp_path = tempfile.mkstemp(prefix='pl_wordforms.txt.', suffix='.tmp', dir='.')
 try:
-    with open(tmp_path, 'x', encoding='utf-8') as out:
+    with open(fd, 'w', encoding='utf-8') as out:
         for form in sorted(expanded):
             out.write(f"{form} > {expanded[form]}\n")
+        # mkstemp creates the file as 0600; the candidate follows the umask
+        umask = os.umask(0)
+        os.umask(umask)
+        os.fchmod(fd, 0o666 & ~umask)
     os.replace(tmp_path, 'pl_wordforms.txt')
 except BaseException:
-    tmp_path.unlink(missing_ok=True)
+    Path(tmp_path).unlink(missing_ok=True)
     raise
 
 print(f"Generated {len(expanded)} wordforms")

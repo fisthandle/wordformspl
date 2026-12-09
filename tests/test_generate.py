@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import shlex
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -27,6 +29,11 @@ MOCK_UNMUNCH = """#!/bin/sh
 printf '%s\\n' dom domy domek domkiem kot koty kotem xyz
 exit "${MOCK_UNMUNCH_EXIT:-0}"
 """
+# exec keeps the PID, so each python3 run finds a foreign file named after itself.
+MOCK_PYTHON = f"""#!/bin/sh
+printf 'cudzy\\n' > "pl_wordforms.txt.$$.tmp"
+exec {shlex.quote(sys.executable)} "$@"
+"""
 
 
 class GenerateTest(unittest.TestCase):
@@ -39,11 +46,14 @@ class GenerateTest(unittest.TestCase):
         self.work_dir = root / "work"
         for directory in (self.mock_dir, self.tmp_dir, self.work_dir):
             directory.mkdir()
-        for name, script in (("curl", MOCK_CURL), ("unmunch", MOCK_UNMUNCH)):
-            mock = self.mock_dir / name
-            mock.write_text(script)
-            mock.chmod(0o755)
+        self.write_mock("curl", MOCK_CURL)
+        self.write_mock("unmunch", MOCK_UNMUNCH)
         self.write_dictionary({"pl_PL.dic": "3\ndom/A\nkot/B\ndomek\n", "pl_PL.aff": ""})
+
+    def write_mock(self, name: str, script: str) -> None:
+        mock = self.mock_dir / name
+        mock.write_text(script)
+        mock.chmod(0o755)
 
     def write_dictionary(self, members: dict[str, str]) -> None:
         with zipfile.ZipFile(self.mock_dir / "sjp.zip", "w") as zipped:
@@ -78,12 +88,13 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.work_dir), [CANDIDATE])
         self.assertEqual(os.listdir(self.tmp_dir), [])
 
-    def test_download_fails_on_http_errors_and_stalls(self) -> None:
-        self.run_generate()
+    def test_curl_gets_fail_flag_and_time_limits(self) -> None:
+        result = self.run_generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
         args = (self.mock_dir / "curl.args").read_text().splitlines()
         self.assertIn("-fsSL", args)
-        self.assertIn("--connect-timeout", args)
-        self.assertIn("--max-time", args)
+        self.assertEqual(args[args.index("--connect-timeout") + 1], "15")
+        self.assertEqual(args[args.index("--max-time") + 1], "300")
 
     def test_replaces_existing_candidate_atomically(self) -> None:
         candidate = self.work_dir / CANDIDATE
@@ -100,7 +111,19 @@ class GenerateTest(unittest.TestCase):
         (self.work_dir / CANDIDATE).mkdir()
         result = self.run_generate()
         self.assertNotEqual(result.returncode, 0, result.stdout)
+        # Only a rename reports two paths, so the run did reach os.replace.
+        self.assertRegex(result.stderr, r"IsADirectoryError: .*\.tmp' -> 'pl_wordforms\.txt'")
         self.assertEqual(os.listdir(self.work_dir), [CANDIDATE])
+
+    def test_keeps_foreign_temporary_files(self) -> None:
+        self.write_mock("python3", MOCK_PYTHON)
+        result = self.run_generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.work_dir / CANDIDATE).read_text(encoding="utf-8"), EXPECTED)
+        foreign = sorted(self.work_dir.glob("pl_wordforms.txt.*.tmp"))
+        self.assertEqual(len(foreign), 2, os.listdir(self.work_dir))
+        self.assertEqual([path.read_text() for path in foreign], ["cudzy\n"] * 2)
+        self.assertEqual(len(os.listdir(self.work_dir)), 3)
 
     def test_unmunch_failure_keeps_existing_candidate(self) -> None:
         (self.work_dir / CANDIDATE).write_text(OLD_CANDIDATE)
