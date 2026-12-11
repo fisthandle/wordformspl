@@ -1,54 +1,83 @@
 #!/bin/bash
-# Regenerate Polish wordforms from SJP.pl MySpell dictionary.
-# Source: https://sjp.pl/slownik/en/
+# Regenerate Polish wordforms from SJP.pl Hunspell dictionary.
+# Source: https://sjp.pl/sl/ort/
 # Output: pl_wordforms.txt (Manticore/Sphinx wordforms format)
 
 set -euo pipefail
 
-DICT_URL="https://sjp.pl/slownik/ort/sjp-myspell-pl.zip"
+SJP_URL="https://sjp.pl/sl/ort/"
 WORK_DIR=$(mktemp -d)
 
 cleanup() { rm -rf "$WORK_DIR"; }
 trap cleanup EXIT
 
-echo "Downloading SJP MySpell dictionary..."
-curl -fsSL --connect-timeout 15 --max-time 300 -o "$WORK_DIR/sjp.zip" "$DICT_URL"
+download() {
+    curl -fsSL --connect-timeout 15 --max-time 300 -o "$WORK_DIR/$1" "$2"
+}
 
-echo "Extracting..."
-python3 - "$WORK_DIR/sjp.zip" "$WORK_DIR" << 'PYTHON'
-import sys
-import zipfile
-
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    archive.extractall(sys.argv[2])
-PYTHON
-
-DIC=$(find "$WORK_DIR" -name '*.dic' -print -quit)
-AFF=$(find "$WORK_DIR" -name '*.aff' -print -quit)
-
-if [[ -z "$DIC" || -z "$AFF" ]]; then
-    echo "Error: .dic or .aff not found in archive"
+echo "Looking up the SJP Hunspell dictionary..."
+download index.html "$SJP_URL"
+link='href="(sjp-hunspell-pl-[0-9]{8}\.zip)"'
+if [[ ! $(<"$WORK_DIR/index.html") =~ $link ]]; then
+    echo "SJP Hunspell release link not found" >&2
     exit 1
 fi
+release=${BASH_REMATCH[1]}
+download "$release" "$SJP_URL$release"
 
+echo "Extracting..."
+python3 - "$WORK_DIR/$release" << 'PYTHON'
+import hashlib
+import io
+import sys
+import zipfile
+from pathlib import Path
+
+release = Path(sys.argv[1])
+print(f"{release.name} SHA-256: {hashlib.sha256(release.read_bytes()).hexdigest()}")
+try:
+    with zipfile.ZipFile(release) as outer:
+        with zipfile.ZipFile(io.BytesIO(outer.read("pl_PL.zip"))) as inner:
+            inner.extract("pl_PL.dic", release.parent)
+            inner.extract("pl_PL.aff", release.parent)
+except KeyError as exc:
+    print(f"Error: .dic or .aff not found in archive: {exc}")
+    sys.exit(1)
+
+aff = (release.parent / "pl_PL.aff").read_bytes()
+encodings = []
+for line in aff.splitlines():
+    fields = line.split(b"#", 1)[0].split()
+    if fields and fields[0] == b"SET":
+        encodings.append(b" ".join(fields[1:]).upper())
+if len(encodings) != 1 or encodings[0] not in (b"ISO8859-2", b"ISO-8859-2", b"UTF-8"):
+    sys.exit("Missing, ambiguous or unsupported SET in pl_PL.aff")
+(release.parent / "encoding").write_bytes(encodings[0])
+PYTHON
+
+DIC="$WORK_DIR/pl_PL.dic"
+AFF="$WORK_DIR/pl_PL.aff"
 echo "Generating wordforms with unmunch..."
 if command -v unmunch &>/dev/null; then
-    unmunch "$DIC" "$AFF" | sort -u > "$WORK_DIR/expanded.txt"
+    unmunch "$DIC" "$AFF" | LC_ALL=C sort -u > "$WORK_DIR/expanded.txt"
 else
     echo "unmunch not found. Install hunspell-tools: apt install hunspell-tools"
     exit 1
 fi
 
 echo "Building wordforms file..."
-python3 - "$DIC" "$WORK_DIR/expanded.txt" << 'PYTHON'
+python3 - "$WORK_DIR" << 'PYTHON'
 import os
 import sys
 import tempfile
 from pathlib import Path
 
+work = Path(sys.argv[1])
+encoding = (work / "encoding").read_text(encoding="ascii")
+
 # Read base forms from .dic
 bases = set()
-with open(sys.argv[1], encoding='utf-8') as f:
+with (work / "pl_PL.dic").open(encoding=encoding) as f:
     for line in f:
         word = line.strip().split('/')[0].lower()
         if word and not word[0].isdigit():
@@ -58,7 +87,7 @@ with open(sys.argv[1], encoding='utf-8') as f:
 # unmunch output: one word per line, we need to figure out which base it belongs to
 # Simple heuristic: for each expanded word, find the longest matching base
 expanded = {}
-with open(sys.argv[2], encoding='utf-8') as f:
+with (work / "expanded.txt").open(encoding=encoding) as f:
     for line in f:
         word = line.strip().lower()
         if word and word not in bases:

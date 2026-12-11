@@ -7,7 +7,7 @@ Maps inflected forms to base forms, e.g. `strzelców > strzelec`, `biegali > bie
 ## Contents
 
 - `pl_wordforms.zip` — 3,595,799 wordform mappings (11.6 MB compressed, 100.4 MB uncompressed), UTF-8
-- `generate.sh` — creates only a candidate `pl_wordforms.txt` from the current SJP.pl MySpell dictionary
+- `generate.sh` — creates only a candidate `pl_wordforms.txt` from the current SJP.pl Hunspell dictionary
 
 ## Source
 
@@ -23,11 +23,16 @@ CREATE TABLE forum_idx (title text, content text)
 
 ## Generating a candidate file
 
-`generate.sh` downloads the current, unpinned SJP.pl dictionary and writes only a candidate `pl_wordforms.txt` for review. It uses a longest-prefix heuristic to choose a base form, does not create `pl_wordforms.zip`, and cannot reproduce the published snapshot exactly.
+`generate.sh` follows the versioned Hunspell link in the [SJP.pl directory](https://sjp.pl/sl/ort/) and writes only a candidate `pl_wordforms.txt` for review. It uses a longest-prefix heuristic to choose a base form, does not create `pl_wordforms.zip`, and cannot reproduce the published snapshot exactly.
 
 ```bash
 ./generate.sh
 ```
+
+The generator prints the release filename and SHA-256 of the downloaded ZIP.
+It reads `pl_PL.dic` and `pl_PL.aff` from the nested `pl_PL.zip`, passes the
+original bytes to `unmunch` and decodes both the dictionary and the expanded
+forms using the AFF `SET` declaration (ISO-8859-2 or UTF-8). Output is UTF-8.
 
 Requires: `curl`, `python3`, `hunspell-tools` (for `unmunch`).
 
@@ -46,9 +51,9 @@ current snapshot.
 
 ## Promoting a candidate
 
-1. Generate only when an update is intended. Record the source retrieval date
-   and checksum alongside the change description: the upstream download is
-   unpinned, and this generator cannot reconstruct the old snapshot.
+1. Generate only when an update is intended. Record the retrieval date, release
+   filename and SHA-256 alongside the change description. The upstream download
+   is unpinned, and this generator cannot reconstruct the old snapshot.
 2. Review the candidate against the published mappings, including removed
    identity mappings, ambiguous lemmas, diacritics and representative queries
    used by consumers. The checker validates structure, not linguistic quality.

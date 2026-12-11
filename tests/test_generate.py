@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import os
 import shlex
 import stat
@@ -18,12 +20,17 @@ OLD_CANDIDATE = "stary > kandydat\n"
 EXPECTED = "domkiem > dom\ndomy > dom\nkotem > kot\nkoty > kot\n"
 
 MOCK_CURL = """#!/bin/sh
-printf '%s\\n' "$@" > "$MOCK_DIR/curl.args"
+printf '%s\\n' "$@" >> "$MOCK_DIR/curl.args"
 [ "${MOCK_CURL_EXIT:-0}" -eq 0 ] || exit "$MOCK_CURL_EXIT"
 while [ "$#" -gt 1 ]; do
-    if [ "$1" = -o ]; then cp "$MOCK_DIR/sjp.zip" "$2"; fi
+    if [ "$1" = -o ]; then output=$2; fi
     shift
 done
+case "$1" in
+    https://sjp.pl/sl/ort/) cp "$MOCK_DIR/index.html" "$output" ;;
+    https://sjp.pl/sl/ort/sjp-hunspell-pl-20300102.zip) cp "$MOCK_DIR/sjp.zip" "$output" ;;
+    *) exit 22 ;;
+esac
 """
 MOCK_UNMUNCH = """#!/bin/sh
 printf '%s\\n' dom domy domek domkiem kot koty kotem xyz
@@ -48,17 +55,25 @@ class GenerateTest(unittest.TestCase):
             directory.mkdir()
         self.write_mock("curl", MOCK_CURL)
         self.write_mock("unmunch", MOCK_UNMUNCH)
-        self.write_dictionary({"pl_PL.dic": "3\ndom/A\nkot/B\ndomek\n", "pl_PL.aff": ""})
+        (self.mock_dir / "index.html").write_text(
+            '<a href="sjp-ispell-pl-20300102.zip">ispell</a>\n'
+            '<a href="sjp-hunspell-pl-20300102.zip">Hunspell</a>\n'
+        )
+        self.write_dictionary({"pl_PL.dic": "3\ndom/A\nkot/B\ndomek\n", "pl_PL.aff": "SET UTF-8\n"})
 
     def write_mock(self, name: str, script: str) -> None:
         mock = self.mock_dir / name
         mock.write_text(script)
         mock.chmod(0o755)
 
-    def write_dictionary(self, members: dict[str, str]) -> None:
-        with zipfile.ZipFile(self.mock_dir / "sjp.zip", "w") as zipped:
+    def write_dictionary(self, members: dict[str, str | bytes]) -> None:
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w") as zipped:
             for name, content in members.items():
                 zipped.writestr(name, content)
+        with zipfile.ZipFile(self.mock_dir / "sjp.zip", "w") as zipped:
+            zipped.writestr("spell.txt", "SJP")
+            zipped.writestr("pl_PL.zip", inner.getvalue())
 
     def run_generate(self, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -88,13 +103,51 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.work_dir), [CANDIDATE])
         self.assertEqual(os.listdir(self.tmp_dir), [])
 
+    def test_nested_hunspell_preserves_bytes_and_decodes_both_streams(self) -> None:
+        dic = "2\nkot/A\nżółw/B\n".encode("iso-8859-2")
+        aff = "SET ISO8859-2\n# żółw\n".encode("iso-8859-2")
+        self.write_dictionary({"pl_PL.dic": dic, "pl_PL.aff": aff})
+        (self.mock_dir / "expanded").write_bytes("żółwie\nkotów\n".encode("iso-8859-2"))
+        self.write_mock("unmunch", """#!/bin/sh
+set -e
+cp "$1" "$MOCK_DIR/input.dic"
+cp "$2" "$MOCK_DIR/input.aff"
+cat "$MOCK_DIR/expanded"
+""")
+        result = self.run_generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.mock_dir / "input.dic").read_bytes(), dic)
+        self.assertEqual((self.mock_dir / "input.aff").read_bytes(), aff)
+        self.assertEqual(
+            (self.work_dir / CANDIDATE).read_text(encoding="utf-8"),
+            "kotów > kot\nżółwie > żółw\n",
+        )
+        self.assertIn("sjp-hunspell-pl-20300102.zip", result.stdout)
+        self.assertIn(hashlib.sha256((self.mock_dir / "sjp.zip").read_bytes()).hexdigest(), result.stdout)
+
+    def test_invalid_set_keeps_existing_candidate(self) -> None:
+        (self.work_dir / CANDIDATE).write_text(OLD_CANDIDATE)
+        for aff in ("SET UTF-16\n", "", "SET ISO8859-2\nSET UTF-8\n"):
+            with self.subTest(aff=aff):
+                self.write_dictionary({"pl_PL.dic": "1\nkot/B\n", "pl_PL.aff": aff})
+                result = self.run_generate()
+                self.assert_failed_keeping_old_candidate(result)
+                self.assertIn("SET", result.stderr)
+
+    def test_missing_hunspell_link_keeps_existing_candidate(self) -> None:
+        (self.work_dir / CANDIDATE).write_text(OLD_CANDIDATE)
+        (self.mock_dir / "index.html").write_text('<a href="other.zip">other</a>')
+        result = self.run_generate()
+        self.assert_failed_keeping_old_candidate(result)
+        self.assertIn("Hunspell", result.stderr)
+
     def test_curl_gets_fail_flag_and_time_limits(self) -> None:
         result = self.run_generate()
         self.assertEqual(result.returncode, 0, result.stderr)
         args = (self.mock_dir / "curl.args").read_text().splitlines()
-        self.assertIn("-fsSL", args)
-        self.assertEqual(args[args.index("--connect-timeout") + 1], "15")
-        self.assertEqual(args[args.index("--max-time") + 1], "300")
+        self.assertEqual(args.count("-fsSL"), 2)
+        for flag, limit in (("--connect-timeout", "15"), ("--max-time", "300")):
+            self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == flag], [limit, limit])
 
     def test_replaces_existing_candidate_atomically(self) -> None:
         candidate = self.work_dir / CANDIDATE
