@@ -18,8 +18,16 @@ Historical reference: the [SJP.pl](https://sjp.pl/) Polish dictionary (MySpell/H
 ```sql
 CREATE TABLE forum_idx (title text, content text)
   wordforms='/var/lib/manticore/pl_wordforms.txt'
-  html_strip='1' min_word_len='2' charset_table='non_cjk';
+  html_strip='1' min_word_len='2'
+  charset_table='non_cjk, U+0105, U+0104->U+0105, U+0107, U+0106->U+0107, U+0119, U+0118->U+0119, U+0142, U+0141->U+0142, U+0144, U+0143->U+0144, U+00F3, U+00D3->U+00F3, U+015B, U+015A->U+015B, U+017A, U+0179->U+017A, U+017C, U+017B->U+017C';
 ```
+
+Manticore applies [charset_table when loading wordforms](https://manual.manticoresearch.com/Creating_a_table/NLP_and_tokenization/Wordforms).
+Keep the [overrides](https://manual.manticoresearch.com/Creating_a_table/NLP_and_tokenization/Low-level_tokenization)
+after `non_cjk` to lowercase Polish letters while preserving diacritics.
+With `non_cjk` alone, `paczki` and `pączki` collapse to one key, as do
+`kupie` and `kupię`. Accent-insensitive search requires resolving these
+conflicts before loading the mappings.
 
 ## Generating a candidate file
 
@@ -44,9 +52,13 @@ make check
 
 Runs the generator syntax check, the unit tests in `tests/` (the generator
 runs there against mocked `curl` and `unmunch`) and verifies the published ZIP
-(format, UTF-8, mapping count, unique source forms, and all nine Polish
-diacritics) without downloading data or writing into the repository. The
-duplicate check keeps every source form in memory, about 330 MB for the
+(format, UTF-8, mapping count, unique source forms after lowercasing, and all
+nine Polish diacritics) without downloading data or writing into the repository.
+
+For the snapshot's ASCII and Polish alphabet, lowercasing matches the SQL
+example. The checker rejects repeated keys even with identical lemmas.
+It does not simulate the full tokenizer for other alphabets or custom tables.
+The duplicate check keeps every source form in memory, about 330 MB for the
 current snapshot.
 
 ## Promoting a candidate
@@ -73,8 +85,10 @@ current snapshot.
    The table configuration must point to its extracted file; an existing search
    index needs the consumer's rebuild/reindex procedure to apply new mappings
    to already indexed documents. Verify representative inflected-word queries
-   and index completeness after that operation. Updating this repository alone
-   does not update any running search service.
+   and index completeness after that operation. On a fresh table, check that
+   `paczki` → `paczka`, `pączki` → `pączek`, `kupie` → `kupa` and `kupię` →
+   `kupić` remain distinct, including uppercase queries. Updating this
+   repository alone does not update any running search service.
 
 Keep the previous published Git revision identifiable for recovery. Reverting
 this ZIP also requires the consumer's corresponding file/index recovery; there

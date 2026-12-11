@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import struct
 import subprocess
 import sys
@@ -130,6 +131,28 @@ class CheckArtifactTest(unittest.TestCase):
     def test_rejects_duplicate_source_form(self) -> None:
         path = self.write_zip([*VALID_LINES, "forma7 > inny"])
         self.assert_rejected(path, "duplicate source form at line 1002")
+
+    def test_readme_preserves_polish_letters_after_non_cjk(self) -> None:
+        readme = (CHECKER.parent.parent / "README.md").read_text(encoding="utf-8")
+        table = re.search(r"charset_table='([^']+)'", readme)[1]
+        rules = [rule.strip() for rule in table.split(",")]
+        self.assertEqual(rules[0], "non_cjk")
+        expected = []
+        for letter in "ąćęłńóśźż":
+            lower = f"U+{ord(letter):04X}"
+            expected.extend([lower, f"U+{ord(letter.upper()):04X}->{lower}"])
+        self.assertCountEqual(rules[1:], expected)
+
+    def test_preserves_distinct_polish_lemmas(self) -> None:
+        pairs = ["paczki > paczka", "pączki > pączek", "kupie > kupa", "kupię > kupić"]
+        result = self.run_checker(str(self.write_zip([*VALID_LINES, *pairs])))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_conflicting_sources_after_case_mapping(self) -> None:
+        for source in ("paczki", "pączki", "kupię", "ąćęłńóśźż"):
+            with self.subTest(source=source):
+                path = self.write_zip([*VALID_LINES, f"{source} > jeden", f"{source.upper()} > dwa"])
+                self.assert_rejected(path, "duplicate source form at line 1003")
 
     def test_rejects_incomplete_polish_alphabet(self) -> None:
         path = self.write_zip(["zażółćgęśląja > x", *VALID_LINES[1:]])

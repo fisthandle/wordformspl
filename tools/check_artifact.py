@@ -53,7 +53,8 @@ def check(archive: Path) -> int:
                     if not match:
                         print(f"invalid mapping at line {count + 1}: {line!r}", file=sys.stderr)
                         return 1
-                    source = match[1].encode("utf-8")
+                    # README's charset_table preserves Polish diacritics and folds case.
+                    source = match[1].lower().encode("utf-8")
                     if source in sources:
                         print(f"duplicate source form at line {count + 1}: {line!r}", file=sys.stderr)
                         return 1
